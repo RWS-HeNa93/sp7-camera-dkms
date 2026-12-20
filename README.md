@@ -9,7 +9,7 @@ The Surface Pro 7's cameras sit behind an Intel IPU4P image processor (PCI `8086
 > - Tested on **one** Surface Pro 7 (model 1866): Fedora 44, linux-surface kernel 7.3.4, libcamera 0.7.2, Secure Boot on.
 > - Works on the **linux-surface 7.3.x kernel only**. DKMS skips every other kernel. See [Other kernels](#other-kernels).
 > - It replaces five kernel modules with patched builds. The driver is an RFC patch series that is still under review upstream. Expect rough edges, and expect this repository to become unnecessary once the driver is merged.
-> - The infrared camera (Windows Hello) does not work.
+> - The infrared camera (Windows Hello) streams 640x480 greyscale with its IR LED, for face unlock tools that read V4L2 directly. libcamera (and with it PipeWire apps) cannot process its monochrome format.
 
 ## What it fixes
 
@@ -20,6 +20,7 @@ The Surface Pro 7's cameras sit behind an Intel IPU4P image processor (PCI `8086
 | Both pictures are mirrored left to right | `mirror=1` option added to both sensor drivers |
 | Rear picture is out of focus | Patched `ov8865` and `dw9719`: the lens motor is powered and held at a fixed position |
 | Rear picture is dark and grey | Auto-exposure fixes in `ov8865` |
+| No IR camera: the sensor gets no power (-110) and the IPU never delivers a frame | `ov7251` falls back to the `avdd` supply and drives the IR LED; IPU4P PHY building block 8 configured (source/ipu4p-ir) |
 | Washed-out colours | libcamera colour tuning files for both sensors |
 | Pink lines, colours that depend on what is in the top left corner | Two fixes to libcamera's GPU processing, applied to a private copy that only WirePlumber loads |
 
@@ -133,7 +134,7 @@ If the IPU4P driver has reached your kernel by then, uninstall this instead.
 ## Known limits
 
 - No autofocus on the rear camera.
-- The infrared camera (OV7251) doesn't work; the RFC series doesn't cover it. Its driver fails to start with error -110, which is harmless.
+- The infrared camera (OV7251) streams Y10 640x480 at 30 fps on ISYS capture node "Intel IPU6 ISYS Capture 8" (CSI-2 port 1), with the IR flood LED driven from the sensor's STROBE pad (`ov7251 ir_led=0` turns it off). libcamera lists it, but its software ISP cannot handle monochrome RAW10, so apps cannot use it; read it with V4L2 (`media-ctl` + `v4l2-ctl`).
 - White balance averages the whole scene to grey, so a picture that is mostly one colour drifts.
 - The rear camera has no colour calibration of its own. It borrows the front camera's daylight matrix, which looks natural but is an approximation.
 - At 1280x720 and below the rear camera uses a faster, lower-resolution readout that has faint green and magenta fringes on sharp horizontal edges.

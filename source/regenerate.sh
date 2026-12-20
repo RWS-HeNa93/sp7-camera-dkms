@@ -14,9 +14,10 @@
 #   1. linux-media/media-committers at the base commit of the IPU4P series:
 #      drivers/media/pci/intel/ipu6 and include/media/ipu6-pci-table.h
 #   2. the 12 patches of the IPU4P RFC v2 series (source/ipu4p-rfcv2, from
-#      ruslanbay/ipu4-drivers, branch "upstream", commit f0b3dfa)
+#      ruslanbay/ipu4-drivers, branch "upstream", commit f0b3dfa), then the
+#      4 IR camera patches in source/ipu4p-ir
 #   3. one edit for the 7.3 kernel API
-#   4. ov5693.c, ov8865.c and dw9719.c as the linux-surface 7.3 kernel builds
+#   4. ov5693.c, ov8865.c, dw9719.c and ov7251.c as the linux-surface 7.3 kernel builds
 #      them, each with its patch from source/sensors
 #   5. Kbuild, Makefile and dkms.conf, taken from dkms/
 set -euo pipefail
@@ -48,6 +49,10 @@ git -C "$MEDIA" checkout -q --detach "$BASE"
 echo "=== 2. IPU4P RFC v2 series"
 git -C "$MEDIA" -c user.name=regenerate -c user.email=regenerate@localhost \
     am -q "$HERE"/ipu4p-rfcv2/v2-00{01,02,03,04,05,06,07,08,09,10,11,12}-*.patch
+
+echo "=== 2b. IR camera fixes"
+git -C "$MEDIA" -c user.name=regenerate -c user.email=regenerate@localhost \
+    am -q "$HERE"/ipu4p-ir/000{1,2,3,4}-*.patch
 
 rm -rf "$OUT"
 mkdir -p "$OUT/include/media"
@@ -84,6 +89,8 @@ add_driver ov8865 f4cdf7ca9a1fdcca413157df19753f388a5a224e \
     4d6aef225d85ba37ff903e60869ec0bb2dfbab6a5cca27bb2ddbefc40b3c0336
 add_driver dw9719 d6aaeeec414a455b4420c3e86ab5e9a849e1a6a6 \
     bf4477b809e1f48a5e9f14d2b564cc9df5564a9e0f54b164927afb63511d8645
+add_driver ov7251 b6677d5dc41088ab31e3853ace36fdd96eda1cde \
+    0e71357890550629c1b5a27e259ced11e5079c5f2414082f7b3a84bc68037b3a
 
 echo "=== 5. build files"
 cp "$STORED"/Kbuild "$STORED"/Makefile "$STORED"/dkms.conf "$OUT/"

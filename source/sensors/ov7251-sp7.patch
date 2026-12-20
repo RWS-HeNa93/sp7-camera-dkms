@@ -1,0 +1,72 @@
+ov7251: Surface Pro 7 IR camera (power supply, IR flood LED)
+
+The OV7251 behind the Windows Hello IR camera (ACPI INT347E) never probes on
+the Surface Pro 7: int3472-discrete (INT3472:02) offers its power-enable GPIO
+as an "avdd" regulator, the driver asks for "vdda", and the stream fails with
+-110. Newer linux-surface trees map the GPIO to "vdda" in int3472; until that
+reaches the 7.3 kernel the driver falls back to "avdd" when "vdda" is absent.
+
+The IR flood LED next to the sensor is driven from the sensor's own STROBE
+pad. It is switched on at stream on: 0x3005 = 0x08 (STROBE pad as output) and
+0x3b81 = strobe pattern (0xff: every frame). Module parameters ir_led (default
+on) and ir_led_pattern (0xa5 lights every other frame, useful to check the LED:
+alternating frames differ clearly in brightness).
+
+Base:    linux-surface/kernel, branch v7.3-surface, drivers/media/i2c/ov7251.c
+         as of commit b6677d5dc410 (already uses V4L2_CID_ANALOGUE_GAIN)
+         (SHA-256 0e71357890550629c1b5a27e259ced11e5079c5f2414082f7b3a84bc68037b3a)
+Tested:  Surface Pro 7 (1866), linux-surface 7.3.9, Fedora 45: Y10 640x480 at
+         30 fps through IPU4P CSI-2 port 1 / ISYS Capture 8.
+
+--- a/ov7251.c
++++ b/ov7251.c
+@@ -71,6 +71,14 @@
+ 	u8 val;
+ };
+ 
++static bool ir_led = true;
++module_param(ir_led, bool, 0644);
++MODULE_PARM_DESC(ir_led, "Drive the IR flood LED via the STROBE pad while streaming (default: on)");
++
++static ushort ir_led_pattern = 0xff;
++module_param(ir_led_pattern, ushort, 0644);
++MODULE_PARM_DESC(ir_led_pattern, "Value for strobe pattern register 0x3b81 (0xff = every frame, 0xa5 = alternating)");
++
+ struct ov7251_mode_info {
+ 	u32 width;
+ 	u32 height;
+@@ -1367,6 +1375,14 @@
+ 			dev_err(ov7251->dev, "could not sync v4l2 controls\n");
+ 			goto err_power_down;
+ 		}
++		if (ir_led) {
++			/* STROBE pad output enable + strobe pattern (IR flood LED) */
++			ret = ov7251_write_reg(ov7251, 0x3005, 0x08);
++			if (!ret)
++				ret = ov7251_write_reg(ov7251, 0x3b81, ir_led_pattern);
++			if (ret)
++				dev_warn(ov7251->dev, "could not enable IR strobe\n");
++		}
+ 		ret = ov7251_write_reg(ov7251, OV7251_SC_MODE_SELECT,
+ 				       OV7251_SC_MODE_SELECT_STREAMING);
+ 		if (ret)
+@@ -1674,7 +1690,18 @@
+ 		return PTR_ERR(ov7251->core_regulator);
+ 	}
+ 
+-	ov7251->analog_regulator = devm_regulator_get(dev, "vdda");
++	/*
++	 * Surface: int3472-discrete exposes the power-enable GPIO of INT347E
++	 * as "avdd" instead of "vdda". Fall back to it if "vdda" is absent.
++	 */
++	ov7251->analog_regulator = devm_regulator_get_optional(dev, "vdda");
++	if (PTR_ERR_OR_ZERO(ov7251->analog_regulator) == -ENODEV) {
++		ov7251->analog_regulator = devm_regulator_get_optional(dev, "avdd");
++		if (!IS_ERR(ov7251->analog_regulator))
++			dev_info(dev, "using avdd as analog supply\n");
++		else if (PTR_ERR(ov7251->analog_regulator) == -ENODEV)
++			ov7251->analog_regulator = devm_regulator_get(dev, "vdda");
++	}
+ 	if (IS_ERR(ov7251->analog_regulator)) {
+ 		dev_err(dev, "cannot get analog regulator\n");
+ 		return PTR_ERR(ov7251->analog_regulator);
