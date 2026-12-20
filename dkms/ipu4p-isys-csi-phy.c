@@ -44,6 +44,23 @@ static const struct ipu4p_csi2_timing_quirk ipu4p_surface_pro7_timing = {
 	.data_ticks = 1269,
 };
 
+/*
+ * The IPU4P combo ports (index >= 1) use a register layout shifted by one word
+ * relative to IPU6, so the generic timing writes land in the wrong registers.
+ * Ports without a DMI quirk get the data-lane settle ticks written to the
+ * shifted location instead: 1360 - 32000 / F_MHz, i.e. 1227 at 240 MHz.
+ */
+#define IPU4P_COMBO_DATA_TICKS	1227
+
+/*
+ * PHY building block 8 feeds the combo port the OV7251 IR camera of the Surface
+ * Pro 7 is wired to (source 6). It is not part of ipu4p_phy_bb_configs, so the
+ * IR stream starts but never delivers a frame (no SOF, no CSI-2 interrupt).
+ * Values from the D-PHY "Table B": cphy crc 13, dphy drc 32.
+ */
+static const struct ipu4p_phy_bb_config ipu4p_phy_bb8_config = { 8, 13, 32, 0 };
+#define IPU4P_BB8_AFE_CONFIG	0x44104015
+
 static const struct dmi_system_id ipu4p_csi2_timing_quirks[] = {
 	{
 		.ident = "Microsoft Surface Pro 7",
@@ -100,6 +117,10 @@ void ipu4p_isys_phy_setup(struct ipu6_isys *isys)
 
 	for (unsigned int i = 0; i < ARRAY_SIZE(ipu4p_phy_bb_configs); i++)
 		ipu4p_isys_configure_phy_bb(isp, &ipu4p_phy_bb_configs[i]);
+
+	ipu4p_isys_configure_phy_bb(isp, &ipu4p_phy_bb8_config);
+	writel(IPU4P_BB8_AFE_CONFIG,
+	       isp->base + IPU4P_BUTTRESS_REG_BBX_AFE_CONFIG(8));
 }
 
 static void ipu4p_isys_csi_irq_enable(struct ipu6_isys *isys,
@@ -184,7 +205,12 @@ int ipu4p_isys_phy_set_power(struct ipu6_isys *isys,
 	dmi_id = dmi_first_match(ipu4p_csi2_timing_quirks);
 	quirk = dmi_id ? dmi_id->driver_data : NULL;
 
-	if (quirk && cfg->port == quirk->port &&
+	if (cfg->port != 0 &&
+	    !(quirk && cfg->port == quirk->port && cfg->nlanes == quirk->nlanes)) {
+		for (unsigned int lane = 0; lane < cfg->nlanes; lane++)
+			writel(IPU4P_COMBO_DATA_TICKS, base +
+			       IPU4P_CSI2_RX_DLY_CNT_SHIFTED_DATA_TICKS(lane));
+	} else if (quirk && cfg->port == quirk->port &&
 	    cfg->nlanes == quirk->nlanes) {
 		for (unsigned int lane = 0; lane < cfg->nlanes; lane++)
 			writel(quirk->data_ticks,

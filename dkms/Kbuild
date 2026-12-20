@@ -38,9 +38,10 @@ intel-ipu6-isys-y		:= ipu6-isys.o \
 obj-m				+= intel-ipu6-isys.o
 
 # Camera sensors and the rear lens: the kernel's own ov5693 (front), ov8865
-# (rear) and dw9719 (rear lens VCM) drivers plus the Surface Pro 7 fixes in
-# source/sensors/<driver>-sp7.patch. They keep their in-tree names so that
-# they replace the stock modules.
+# (rear), dw9719 (rear lens VCM) and ov7251 (IR) drivers plus the Surface
+# Pro 7 fixes in source/sensors/<driver>-sp7.patch. They keep their in-tree
+# names so that they replace the stock modules.
 obj-m				+= ov5693.o
 obj-m				+= ov8865.o
 obj-m				+= dw9719.o
+obj-m				+= ov7251.o
